@@ -1,13 +1,24 @@
+import { useRef } from 'react';
 import { useAuraState } from './hooks/useAuraState';
 import Sidebar from './components/Sidebar';
 import ChatArea from './components/ChatArea';
+import Auth from './Auth';
 
 export default function App({ session }) {
   const auraState = useAuraState(session);
+  const fileInputRef = useRef(null);
+
+  const handleTriggerUpload = () => {
+    if (auraState.isGuest && auraState.guestUploadsUsed >= auraState.freeUploadLimit) {
+      auraState.openAuthModal('limit_reached');
+      return;
+    }
+    fileInputRef.current?.click();
+  };
 
   return (
     <div style={{ display: 'flex', height: '100vh', background: '#0a0c10', fontFamily: 'system-ui, sans-serif' }}>
-      <Sidebar 
+      <Sidebar
         documents={auraState.documents}
         parsing={auraState.parsing}
         progress={auraState.progress}
@@ -17,13 +28,34 @@ export default function App({ session }) {
         toggleDocumentSelection={auraState.toggleDocumentSelection}
         signOut={auraState.signOut}
         session={session}
+        isGuest={auraState.isGuest}
+        guestUploadsUsed={auraState.guestUploadsUsed}
+        freeUploadLimit={auraState.freeUploadLimit}
+        onOpenAuth={auraState.openAuthModal}
+        fileInputRef={fileInputRef}
       />
-      <ChatArea 
+      <ChatArea
         messages={auraState.messages}
         loading={auraState.loading}
+        parsing={auraState.parsing}
+        documents={auraState.documents}
         inputRef={auraState.inputRef}
         sendQuery={auraState.sendQuery}
+        isGuest={auraState.isGuest}
+        guestUploadsUsed={auraState.guestUploadsUsed}
+        freeUploadLimit={auraState.freeUploadLimit}
+        onOpenAuth={auraState.openAuthModal}
+        onLoadSample={auraState.loadSampleDocument}
+        onTriggerUpload={handleTriggerUpload}
       />
+      {auraState.authModalOpen && (
+        <Auth
+          isModal
+          onClose={auraState.closeAuthModal}
+          reason={auraState.authModalReason}
+          freeUploadLimit={auraState.freeUploadLimit}
+        />
+      )}
     </div>
   );
 }

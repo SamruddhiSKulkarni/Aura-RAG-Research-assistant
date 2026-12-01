@@ -35,7 +35,7 @@ function Root() {
       <Routes>
         <Route path="/login" element={!session ? <Auth /> : <Navigate to="/" />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/" element={session ? <App session={session} /> : <Navigate to="/login" />} />
+        <Route path="/" element={<App session={session} />} />
       </Routes>
     </BrowserRouter>
   )

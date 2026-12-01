@@ -31,6 +31,13 @@ const apiLimiter = rateLimit({
   message: { error: 'Too many requests from this IP, please try again after 15 minutes' }
 });
 
+// Stricter rate limiter for unauthenticated guest preview chat
+const guestChatLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: 'Guest preview rate limit reached. Please sign in or try again in 15 minutes.' }
+});
+
 app.use('/api/', apiLimiter);
 
 
@@ -150,6 +157,100 @@ app.post('/api/upload', async (req, res) => {
   }
 });
 
+function buildRagSystemPrompt(context) {
+  return `You are an expert research assistant. Answer the user's question using ONLY the provided CONTEXT below.
+Strict Guardrail Rules:
+1. Every factual statement or claim MUST cite the corresponding source, e.g. [Source 1], [Source 2].
+2. If the answer cannot be found in the provided CONTEXT, say exactly: "I cannot find the answer in the uploaded documents."
+3. Do NOT make up facts or answer from external knowledge.
+4. If it's a polite greeting (like "hi"), respond politely without citations.
+
+CONTEXT:
+
+${context || 'No documents found.'}`;
+}
+
+function sanitizeMessages(messages) {
+  const clean = (Array.isArray(messages) ? messages : [])
+    .filter(m => m && m.role && m.content)
+    .map(m => ({
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m.content).slice(0, 4000)
+    }));
+  return clean.length > 6 ? clean.slice(-6) : clean;
+}
+
+function evaluateGuardrail(userMessage, answer, context) {
+  const isGreeting = /^(hi|hello|hey|good morning|good evening|greetings)[\s.!,]*$/i.test(userMessage.trim());
+  const saysCannotFind = /cannot find the answer/i.test(answer) || /not found in the uploaded documents/i.test(answer);
+  const hasSourceCitation = /\[Source\s*\d+\]/i.test(answer);
+  return !isGreeting && !saysCannotFind && !hasSourceCitation && context.length > 0;
+}
+
+function sendEarlyExitSSE(res, message) {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.write(`data: ${JSON.stringify({ content: message })}\n\n`);
+  res.write(`data: [DONE]\n\n`);
+  res.end();
+}
+
+app.post('/api/chat/guest', guestChatLimiter, async (req, res) => {
+  try {
+    const { messages, retrievedChunks } = req.body;
+    const cleanMessages = sanitizeMessages(messages);
+    if (cleanMessages.length === 0) {
+      return res.status(400).json({ error: 'messages is required' });
+    }
+
+    const userMessage = cleanMessages[cleanMessages.length - 1].content;
+    const validChunks = (Array.isArray(retrievedChunks) ? retrievedChunks : [])
+      .slice(0, 5)
+      .filter(c => c && typeof c.content === 'string' && c.content.trim().length > 0)
+      .map(c => ({
+        docName: String(c.docName || 'Document').slice(0, 200),
+        content: c.content.slice(0, 4000),
+        score: Number(c.score) || 0
+      }));
+
+    if (validChunks.length === 0) {
+      const noContextMsg = "I cannot find relevant information in the uploaded documents to answer your question.";
+      sendEarlyExitSSE(res, noContextMsg);
+      return;
+    }
+
+    const context = validChunks
+      .map((r, i) => `[Source ${i + 1}: ${r.docName}]\n${r.content}`)
+      .join('\n\n---\n\n');
+
+    const systemPrompt = buildRagSystemPrompt(context);
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+
+    const answer = await chatWithGroq(systemPrompt, cleanMessages, res);
+    const isUnbacked = evaluateGuardrail(userMessage, answer, context);
+
+    if (isUnbacked) {
+      console.warn(`⚠️ [Guest Guardrail Triggered]: Answer without source citations detected for query: "${userMessage}"`);
+      res.write(`data: ${JSON.stringify({ guardrail: { unbacked: true } })}\n\n`);
+    }
+
+    res.write(`data: [DONE]\n\n`);
+    res.end();
+  } catch (err) {
+    console.error('Guest Chat Error:', err.message);
+    if (res.headersSent) {
+      res.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
+      res.end();
+    } else {
+      res.status(500).json({ error: err.message });
+    }
+  }
+});
+
 app.post('/api/chat', async (req, res) => {
   try {
     const { messages, queryEmbedding, documentIds } = req.body; // Removed userId from body trust
@@ -188,14 +289,8 @@ app.post('/api/chat', async (req, res) => {
     } else {
       // Early exit if no relevant chunks found to save tokens.
       // Must use SSE format because the client expects text/event-stream.
-      res.setHeader('Content-Type', 'text/event-stream');
-      res.setHeader('Cache-Control', 'no-cache');
-      res.setHeader('Connection', 'keep-alive');
-
       const noContextMsg = "I cannot find relevant information in the uploaded documents to answer your question.";
-      res.write(`data: ${JSON.stringify({ content: noContextMsg })}\n\n`);
-      res.write(`data: [DONE]\n\n`);
-      res.end();
+      sendEarlyExitSSE(res, noContextMsg);
 
       // Save messages to DB to preserve chat history
       await userSupabase.from('chat_messages').insert([
@@ -205,28 +300,10 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    const systemPrompt = `You are an expert research assistant. Answer the user's question using ONLY the provided CONTEXT below.
-Strict Guardrail Rules:
-1. Every factual statement or claim MUST cite the corresponding source, e.g. [Source 1], [Source 2].
-2. If the answer cannot be found in the provided CONTEXT, say exactly: "I cannot find the answer in the uploaded documents."
-3. Do NOT make up facts or answer from external knowledge.
-4. If it's a polite greeting (like "hi"), respond politely without citations.
+    const systemPrompt = buildRagSystemPrompt(context);
+    const cleanMessages = sanitizeMessages(messages);
 
-CONTEXT:
-
-${context || 'No documents found.'}`;
-
-    // Deep-strip all non-standard properties (role + content ONLY) before sending to OpenRouter
-    let cleanMessages = messages
-      .filter(m => m.role && m.content)
-      .map(m => ({ role: String(m.role), content: String(m.content) }));
-
-    // TRUNCATE HISTORY: Keep only the last 6 messages to save tokens and avoid context limits
-    if (cleanMessages.length > 6) {
-      cleanMessages = cleanMessages.slice(-6);
-    }
-
-    console.log('Sending to OpenRouter:', JSON.stringify(cleanMessages.map(m => ({ role: m.role, len: m.content.length }))));
+    console.log('Sending to Groq:', JSON.stringify(cleanMessages.map(m => ({ role: m.role, len: m.content.length }))));
 
     // 4. Set headers for Streaming (SSE)
     res.setHeader('Content-Type', 'text/event-stream');
@@ -237,11 +314,7 @@ ${context || 'No documents found.'}`;
     const answer = await chatWithGroq(systemPrompt, cleanMessages, res);
 
     // 5.1 Guardrail Evaluation: Check if the model answered without citing retrieved sources
-    const isGreeting = /^(hi|hello|hey|good morning|good evening|greetings)[\s.!,]*$/i.test(userMessage.trim());
-    const saysCannotFind = /cannot find the answer/i.test(answer) || /not found in the uploaded documents/i.test(answer);
-    const hasSourceCitation = /\[Source\s*\d+\]/i.test(answer);
-
-    const isUnbacked = !isGreeting && !saysCannotFind && !hasSourceCitation && context.length > 0;
+    const isUnbacked = evaluateGuardrail(userMessage, answer, context);
 
     if (isUnbacked) {
       console.warn(`⚠️ [Guardrail Triggered]: Answer without source citations detected for query: "${userMessage}"`);
