@@ -170,28 +170,49 @@ export function useAuraState(session) {
     };
   }, [session?.user?.id, session?.access_token, fetchDocuments, fetchMessages]);
 
-  function chunkText(text) {
-    const CHUNK_SIZE = 300;
-    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+    function splitIntoSentences(text) {
+    // Protect common research abbreviations so we don't split mid-sentence
+    const protectedText = text
+      .replace(/\b(et al|Fig|Eq|Table|i\.e|e\.g|vs|Dr|Prof|pp|p)\./gi, '$1<DOT>');
+
+    const rawSentences = protectedText.match(/[^.!?]+[.!?]+/g) || [protectedText];
+    return rawSentences.map(s => s.replaceAll('<DOT>', '.').trim()).filter(Boolean);
+  }
+
+  function chunkPages(pages) {
+    const CHUNK_SIZE = 160; // Fits safely inside all-MiniLM-L6-v2's 256-token window
     const result = [];
-    let currentChunk = '';
-    let lastSentence = '';
 
-    for (const sentence of sentences) {
-      const sentenceWords = sentence.trim().split(/\s+/).length;
-      const currentWords = currentChunk.split(/\s+/).filter(Boolean).length;
-
-      if (currentWords + sentenceWords > CHUNK_SIZE && currentWords > 20) {
-        result.push(currentChunk.trim());
-        currentChunk = (lastSentence ? lastSentence + ' ' : '') + sentence + ' ';
-      } else {
-        currentChunk += sentence + ' ';
+    for (const page of pages) {
+      // Stop if we hit a standalone References / Bibliography section
+      if (/^\s*(references|bibliography)\s*$/im.test(page.text)) {
+        const beforeRefs = page.text.split(/^\s*(references|bibliography)\s*$/im)[0];
+        if (!beforeRefs.trim()) break;
+        page.text = beforeRefs;
       }
-      lastSentence = sentence;
-    }
 
-    if (currentChunk.trim().length > 20) {
-      result.push(currentChunk.trim());
+      const sentences = splitIntoSentences(page.text);
+      let currentChunk = '';
+      let lastSentence = '';
+
+      const pagePrefix = page.pageNumber ? `[p. ${page.pageNumber}] ` : '';
+
+      for (const sentence of sentences) {
+        const sentenceWords = sentence.split(/\s+/).length;
+        const currentWords = currentChunk.split(/\s+/).filter(Boolean).length;
+
+        if (currentWords + sentenceWords > CHUNK_SIZE && currentWords > 20) {
+          result.push(pagePrefix + currentChunk.trim());
+          currentChunk = (lastSentence ? lastSentence + ' ' : '') + sentence + ' ';
+        } else {
+          currentChunk += sentence + ' ';
+        }
+        lastSentence = sentence;
+      }
+
+      if (currentChunk.trim().length > 20) {
+        result.push(pagePrefix + currentChunk.trim());
+      }
     }
 
     return result;
@@ -201,15 +222,20 @@ export function useAuraState(session) {
     if (file.name.toLowerCase().endsWith('.pdf')) {
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
-      let text = '';
+      const pages = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
-        text += content.items.map(item => item.str).join(' ') + '\n';
+        const pageText = content.items.map(item => item.str).join(' ').trim();
+        if (pageText) {
+          pages.push({ pageNumber: i, text: pageText });
+        }
       }
-      return text;
+      return pages;
     }
-    return await file.text();
+
+    const text = await file.text();
+    return text.trim() ? [{ pageNumber: null, text }] : [];
   }
 
   async function calculateHashFromBuffer(buffer) {
@@ -249,7 +275,7 @@ export function useAuraState(session) {
     setProgress('Embedding sample document...');
 
     try {
-      const chunks = chunkText(SAMPLE_DOC_CONTENT);
+      const chunks = chunkPages([{ pageNumber: null, text: SAMPLE_DOC_CONTENT }]);
       const processedChunks = await embedChunksInWorker(chunks);
       const encoded = new TextEncoder().encode(SAMPLE_DOC_CONTENT);
       const fileHash = await calculateHashFromBuffer(encoded.buffer);
@@ -337,10 +363,10 @@ export function useAuraState(session) {
           continue;
         }
 
-        const text = await extractText(file);
-        if (!text.trim()) continue;
+        const pages = await extractText(file);
+        if (pages.length === 0) continue;
 
-        const chunks = chunkText(text);
+        const chunks = chunkPages(pages);
         const processedChunks = await embedChunksInWorker(chunks);
 
         if (isGuest) {

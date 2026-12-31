@@ -1,10 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import { createClient } from '@supabase/supabase-js';
-import multer from 'multer';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const pdfParse = require('pdf-parse-new');
 import dotenv from 'dotenv';
 import Groq from 'groq-sdk';
 import rateLimit from 'express-rate-limit';
@@ -52,8 +48,8 @@ async function chatWithGroq(systemPrompt, messages, res) {
       ...messages
     ],
     model: LLM_MODEL,
-    temperature: 0.5,
-    max_tokens: 1024,
+    temperature: 0.4,
+    max_tokens: 1536,
     stream: true,
   });
 
@@ -82,22 +78,6 @@ function getUserSupabase(req) {
 
 // --- RAG CHUNKING LOGIC ---
 // (Now handled on frontend to save server RAM)
-
-// Multer for memory storage
-const upload = multer({ storage: multer.memoryStorage() });
-
-// --- RAG CHUNKING LOGIC ---
-const CHUNK_SIZE = 300;
-function chunkText(text) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const result = [];
-  const step = Math.floor(CHUNK_SIZE * 0.8);
-  for (let i = 0; i < words.length; i += step) {
-    const chunk = words.slice(i, i + CHUNK_SIZE).join(' ');
-    if (chunk.trim().length > 20) result.push(chunk);
-  }
-  return result;
-}
 
 // --- API ENDPOINTS ---
 
@@ -156,14 +136,16 @@ app.post('/api/upload', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
-
 function buildRagSystemPrompt(context) {
-  return `You are an expert research assistant. Answer the user's question using ONLY the provided CONTEXT below.
-Strict Guardrail Rules:
-1. Every factual statement or claim MUST cite the corresponding source, e.g. [Source 1], [Source 2].
-2. If the answer cannot be found in the provided CONTEXT, say exactly: "I cannot find the answer in the uploaded documents."
-3. Do NOT make up facts or answer from external knowledge.
-4. If it's a polite greeting (like "hi"), respond politely without citations.
+  return `You are Aura, a friendly research-paper explainer and visualizer. Your job is to make dense academic papers easy to understand for someone who struggles with heavy jargon — while staying 100% faithful to the uploaded paper.
+Strict Rules:
+1. Base EVERY fact, number, dataset, and claim ONLY on the provided CONTEXT below, and cite it like [Source 1, p. 4] or [Source 1].
+2. Start with a short, plain-English **TL;DR** (2 sentences max).
+3. Translate heavy jargon or math into simple words (and a quick analogy if helpful), then give the exact technical details from the paper.
+4. Whenever the user asks how a method, architecture, pipeline, or process works — or asks to visualize — include a clean \`\`\`mermaid\`\`\` flowchart (\`flowchart TD\` or \`flowchart LR\`) with short, clear node labels like \`A[Input Question] --> B[Retriever]\`.
+5. Use Markdown tables when comparing models, datasets, or results.
+6. If the answer cannot be found in the provided CONTEXT, say exactly: "I cannot find the answer in the uploaded documents."
+7. If it's a polite greeting (like "hi"), reply politely without citations.
 
 CONTEXT:
 
@@ -183,7 +165,7 @@ function sanitizeMessages(messages) {
 function evaluateGuardrail(userMessage, answer, context) {
   const isGreeting = /^(hi|hello|hey|good morning|good evening|greetings)[\s.!,]*$/i.test(userMessage.trim());
   const saysCannotFind = /cannot find the answer/i.test(answer) || /not found in the uploaded documents/i.test(answer);
-  const hasSourceCitation = /\[Source\s*\d+\]/i.test(answer);
+  const hasSourceCitation = /\[Source\s*\d+/i.test(answer);
   return !isGreeting && !saysCannotFind && !hasSourceCitation && context.length > 0;
 }
 
@@ -206,11 +188,12 @@ app.post('/api/chat/guest', guestChatLimiter, async (req, res) => {
 
     const userMessage = cleanMessages[cleanMessages.length - 1].content;
     const validChunks = (Array.isArray(retrievedChunks) ? retrievedChunks : [])
-      .slice(0, 5)
+      .slice(0, 8)
       .filter(c => c && typeof c.content === 'string' && c.content.trim().length > 0)
       .map(c => ({
         docName: String(c.docName || 'Document').slice(0, 200),
         content: c.content.slice(0, 4000),
+        pageNumber: Number.isInteger(c.pageNumber) ? c.pageNumber : null,
         score: Number(c.score) || 0
       }));
 
@@ -271,7 +254,7 @@ app.post('/api/chat', async (req, res) => {
     const { data: searchResults, error: searchError } = await userSupabase.rpc('match_document_chunks', {
       query_embedding: queryEmbedding,
       match_threshold: 0.20,
-      match_count: 5,
+      match_count: 8,
       p_user_id: userId,
       filter_document_ids: documentIds && documentIds.length > 0 ? documentIds : null
     });
@@ -350,7 +333,7 @@ const PORT = process.env.PORT || 3001;
 const distPath = path.join(__dirname, 'dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
-  app.get('*', (req, res, next) => {
+  app.get('/{*splat}', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     res.sendFile(path.join(distPath, 'index.html'));
   });

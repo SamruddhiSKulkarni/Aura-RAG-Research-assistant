@@ -2,6 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import MermaidDiagram from './components/MermaidDiagram';
 
 /**
  * Renders LLM assistant messages as formatted markdown with:
@@ -15,8 +16,12 @@ export default function MarkdownMessage({ content }) {
       remarkPlugins={[remarkGfm]}
       components={{
         // --- Code blocks & inline code ---
-        code({ node, inline, className, children, ...props }) {
+        code({ inline, className, children, ...props }) {
           const match = /language-(\w+)/.exec(className || '');
+          // Render visual flowcharts for mermaid blocks
+          if (!inline && match && match[1].toLowerCase() === 'mermaid') {
+            return <MermaidDiagram code={String(children).replace(/\n$/, '')} />;
+          }
           // Block code (has language or is multiline)
           if (!inline && match) {
             return (

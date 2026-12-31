@@ -2,15 +2,15 @@ export default function DocumentItem({ doc, isSelected, onToggle, onDelete }) {
   return (
     <div 
       style={{ 
-        background: 'rgba(255, 255, 255, 0.03)', 
-        border: '1px solid rgba(255,255,255,0.05)',
+        background: isSelected ? 'rgba(134, 57, 110, 0.22)' : 'rgba(29, 53, 109, 0.16)', 
+        border: isSelected ? '1px solid rgba(194, 62, 115, 0.55)' : '1px solid rgba(82, 54, 111, 0.3)',
         borderRadius: 10, 
         padding: '10px 12px', 
         fontSize: 13, 
         display: 'flex', 
         justifyContent: 'space-between', 
         alignItems: 'center',
-        transition: 'transform 0.2s',
+        transition: 'transform 0.2s, border-color 0.2s, background 0.2s',
         cursor: 'pointer'
       }}
       onClick={() => onToggle(doc.id)}
@@ -20,7 +20,7 @@ export default function DocumentItem({ doc, isSelected, onToggle, onDelete }) {
           type="checkbox" 
           checked={isSelected} 
           readOnly 
-          style={{ accentColor: '#6366f1', width: 14, height: 14, cursor: 'pointer' }}
+          style={{ accentColor: 'rgb(194, 62, 115)', width: 14, height: 14, cursor: 'pointer' }}
         />
         <div style={{ overflow: 'hidden' }}>
           <div style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#f3f4f6' }}>

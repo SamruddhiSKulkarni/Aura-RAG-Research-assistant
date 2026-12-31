@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useAuraState } from './hooks/useAuraState';
 import Sidebar from './components/Sidebar';
 import ChatArea from './components/ChatArea';
@@ -7,6 +7,7 @@ import Auth from './Auth';
 export default function App({ session }) {
   const auraState = useAuraState(session);
   const fileInputRef = useRef(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const handleTriggerUpload = () => {
     if (auraState.isGuest && auraState.guestUploadsUsed >= auraState.freeUploadLimit) {
@@ -17,7 +18,12 @@ export default function App({ session }) {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: '#0a0c10', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{
+      display: 'flex',
+      height: '100vh',
+      background: 'radial-gradient(circle at 85% 15%, rgba(194, 62, 115, 0.12), transparent 45%), radial-gradient(circle at 15% 85%, rgba(29, 53, 109, 0.25), transparent 50%), #090b16',
+      fontFamily: 'system-ui, sans-serif'
+    }}>
       <Sidebar
         documents={auraState.documents}
         parsing={auraState.parsing}
@@ -33,6 +39,7 @@ export default function App({ session }) {
         freeUploadLimit={auraState.freeUploadLimit}
         onOpenAuth={auraState.openAuthModal}
         fileInputRef={fileInputRef}
+        isOpen={sidebarOpen}
       />
       <ChatArea
         messages={auraState.messages}
@@ -47,6 +54,8 @@ export default function App({ session }) {
         onOpenAuth={auraState.openAuthModal}
         onLoadSample={auraState.loadSampleDocument}
         onTriggerUpload={handleTriggerUpload}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen(prev => !prev)}
       />
       {auraState.authModalOpen && (
         <Auth

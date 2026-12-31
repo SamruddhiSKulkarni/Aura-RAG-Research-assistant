@@ -21,7 +21,7 @@ self.onmessage = async (e) => {
             for (let i = 0; i < chunks.length; i++) {
                 const chunk = chunks[i];
                 self.postMessage({ type: 'progress', current: i + 1, total: chunks.length });
-                
+
                 const output = await extractor(chunk, { pooling: 'mean', normalize: true });
                 processedChunks.push({
                     content: chunk,

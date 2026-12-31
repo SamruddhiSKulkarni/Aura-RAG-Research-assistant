@@ -14,7 +14,8 @@ export default function Sidebar({
   guestUploadsUsed,
   freeUploadLimit,
   onOpenAuth,
-  fileInputRef
+  fileInputRef,
+  isOpen = true
 }) {
   const remainingUploads = Math.max(0, freeUploadLimit - guestUploadsUsed);
   const limitReached = isGuest && remainingUploads === 0;
@@ -29,13 +30,16 @@ export default function Sidebar({
 
   return (
     <div style={{
-      width: 280,
-      background: '#12141a',
-      borderRight: '1px solid #2a2d3a',
+      width: isOpen ? 280 : 0,
+      minWidth: isOpen ? 280 : 0,
+      background: 'linear-gradient(180deg, rgba(29, 53, 109, 0.28) 0%, rgba(82, 54, 111, 0.16) 100%), #0e1222',
+      borderRight: isOpen ? '1px solid rgba(134, 57, 110, 0.3)' : 'none',
       display: 'flex',
       flexDirection: 'column',
-      padding: '24px 20px',
-      boxSizing: 'border-box'
+      padding: isOpen ? '24px 20px' : 0,
+      boxSizing: 'border-box',
+      overflow: 'hidden',
+      transition: 'width 0.2s ease, min-width 0.2s ease, padding 0.2s ease'
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -48,9 +52,9 @@ export default function Sidebar({
             fontWeight: 600,
             padding: '3px 8px',
             borderRadius: 999,
-            background: 'rgba(79, 142, 247, 0.14)',
-            color: '#93c5fd',
-            border: '1px solid rgba(79, 142, 247, 0.3)'
+            background: 'rgba(134, 57, 110, 0.25)',
+            color: '#f3b8d0',
+            border: '1px solid rgba(194, 62, 115, 0.45)'
           }}>
             Free Preview
           </span>
@@ -62,15 +66,15 @@ export default function Sidebar({
         style={{
           border: limitReached
             ? '1px dashed rgba(245, 158, 11, 0.45)'
-            : '1px dashed rgba(255,255,255,0.15)',
+            : '1px dashed rgba(134, 57, 110, 0.5)',
           borderRadius: 12,
           padding: '20px 12px',
           textAlign: 'center',
           cursor: parsing ? 'wait' : 'pointer',
           fontSize: 13,
-          color: parsing ? '#fbbf24' : '#9ca3af',
+          color: parsing ? '#fbbf24' : '#cbd5e1',
           transition: 'all 0.2s',
-          background: limitReached ? 'rgba(245, 158, 11, 0.05)' : 'rgba(255,255,255,0.02)'
+          background: limitReached ? 'rgba(245, 158, 11, 0.05)' : 'rgba(29, 53, 109, 0.18)'
         }}
       >
         <input
@@ -101,7 +105,7 @@ export default function Sidebar({
             <div style={{ fontWeight: 500, color: '#e5e7eb' }}>Upload Source</div>
             <div style={{ fontSize: 11, color: '#6b7280' }}>PDF, TXT, or Markdown</div>
             {isGuest && (
-              <div style={{ fontSize: 11, color: '#93c5fd', marginTop: 6 }}>
+              <div style={{ fontSize: 11, color: '#f3b8d0', marginTop: 6 }}>
                 {remainingUploads} of {freeUploadLimit} free uploads left
               </div>
             )}
@@ -136,11 +140,11 @@ export default function Sidebar({
                   {guestUploadsUsed} / {freeUploadLimit}
                 </span>
               </div>
-              <div style={{ height: 5, background: '#1f2430', borderRadius: 999, overflow: 'hidden' }}>
+              <div style={{ height: 5, background: 'rgba(29, 53, 109, 0.45)', borderRadius: 999, overflow: 'hidden' }}>
                 <div style={{
                   width: `${usagePercent}%`,
                   height: '100%',
-                  background: limitReached ? '#f59e0b' : 'linear-gradient(90deg, #4f8ef7, #7c6cf7)',
+                  background: limitReached ? '#f59e0b' : 'linear-gradient(90deg, rgb(29, 53, 109), rgb(82, 54, 111), rgb(134, 57, 110), rgb(194, 62, 115))',
                   transition: 'width 0.3s ease'
                 }} />
               </div>
@@ -150,13 +154,14 @@ export default function Sidebar({
               style={{
                 width: '100%',
                 padding: '9px 12px',
-                background: 'linear-gradient(135deg, #4f8ef7, #7c6cf7)',
+                background: 'linear-gradient(135deg, rgb(29, 53, 109), rgb(82, 54, 111), rgb(134, 57, 110), rgb(194, 62, 115))',
                 border: 'none',
                 color: '#fff',
                 borderRadius: 8,
                 cursor: 'pointer',
                 fontSize: 13,
-                fontWeight: 600
+                fontWeight: 600,
+                boxShadow: '0 4px 14px rgba(194, 62, 115, 0.25)'
               }}
             >
               Sign In / Save Work
