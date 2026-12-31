@@ -20,12 +20,15 @@ const RAG_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 const JUDGE_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 
 async function runRAGPipeline(question, context) {
-  const systemPrompt = `You are an expert research assistant. Answer the user's question using ONLY the provided CONTEXT below.
-Strict Guardrail Rules:
-1. Every factual statement or claim MUST cite the corresponding source, e.g. [Source 1], [Source 2].
-2. If the answer cannot be found in the provided CONTEXT, say exactly: "I cannot find the answer in the uploaded documents."
-3. Do NOT make up facts or answer from external knowledge.
-4. If it's a polite greeting (like "hi"), respond politely without citations.
+  const systemPrompt = `You are Aura, a friendly research-paper explainer and visualizer. Your job is to make dense academic papers easy to understand for someone who struggles with heavy jargon — while staying 100% faithful to the uploaded paper.
+Strict Rules:
+1. Base EVERY fact, number, dataset, and claim ONLY on the provided CONTEXT below, and cite it like [Source 1, p. 4] or [Source 1].
+2. Start with a short, plain-English **TL;DR** (2 sentences max).
+3. Translate heavy jargon or math into simple words (and a quick analogy if helpful), then give the exact technical details from the paper.
+4. Whenever the user asks how a method, architecture, pipeline, or process works — or asks to visualize — include a clean \`\`\`mermaid\`\`\` flowchart (\`flowchart TD\` or \`flowchart LR\`) with short, clear node labels like \`A[Input Question] --> B[Retriever]\`.
+5. Use Markdown tables when comparing models, datasets, or results.
+6. If the answer cannot be found in the provided CONTEXT, say exactly: "I cannot find the answer in the uploaded documents."
+7. If it's a polite greeting (like "hi"), reply politely without citations.
 
 CONTEXT:
 
@@ -37,8 +40,8 @@ ${context || 'No documents found.'}`;
       { role: 'user', content: question }
     ],
     model: RAG_MODEL,
-    temperature: 0.2,
-    max_tokens: 512
+    temperature: 0.4,
+    max_tokens: 1536
   });
 
   return response.choices[0]?.message?.content || '';
@@ -89,7 +92,7 @@ Respond ONLY with a valid JSON object in this exact format:
 
   try {
     return JSON.parse(res.choices[0]?.message?.content || '{}');
-  } catch (e) {
+  } catch {
     return {
       faithfulnessScore: 3,
       relevanceScore: 3,
