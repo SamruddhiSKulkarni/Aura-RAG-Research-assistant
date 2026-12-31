@@ -15,8 +15,11 @@ import {
 } from '../utils/guestStorage';
 import { SAMPLE_DOC_NAME, SAMPLE_DOC_CONTENT } from '../utils/sampleDocument';
 
-// Set up PDF worker
-pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+// Set up PDF worker locally from installed pdfjs-dist (no unpkg.com dependency)
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url
+).toString();
 
 const CHAT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/chat';
 const UPLOAD_API_URL = CHAT_API_URL.replace(/\/chat\/?$/, '/upload');
@@ -218,6 +221,37 @@ export function useAuraState(session) {
     return result;
   }
 
+  function reconstructPageText(items, pageWidth) {
+    const spans = items
+      .filter(item => item && typeof item.str === 'string' && item.str.trim().length > 0)
+      .map(item => ({
+        str: item.str,
+        x: item.transform?.[4] ?? 0,
+        y: item.transform?.[5] ?? 0
+      }));
+
+    if (spans.length === 0) return '';
+
+    const midX = (pageWidth || 600) / 2;
+    const left = spans.filter(s => s.x < midX - 20);
+    const right = spans.filter(s => s.x >= midX - 20);
+
+    // Detect 2-column layout: both halves have meaningful content with overlapping Y spans
+    const isTwoColumn = left.length >= 12 && right.length >= 12;
+
+    const sortReadingOrder = (arr) =>
+      arr.sort((a, b) => {
+        if (Math.abs(b.y - a.y) > 4) return b.y - a.y;
+        return a.x - b.x;
+      });
+
+    const ordered = isTwoColumn
+      ? [...sortReadingOrder(left), ...sortReadingOrder(right)]
+      : sortReadingOrder(spans);
+
+    return ordered.map(s => s.str).join(' ').replace(/\s+/g, ' ').trim();
+  }
+
   async function extractText(file) {
     if (file.name.toLowerCase().endsWith('.pdf')) {
       const arrayBuffer = await file.arrayBuffer();
@@ -225,8 +259,9 @@ export function useAuraState(session) {
       const pages = [];
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
+        const viewport = page.getViewport({ scale: 1 });
         const content = await page.getTextContent();
-        const pageText = content.items.map(item => item.str).join(' ').trim();
+        const pageText = reconstructPageText(content.items, viewport.width);
         if (pageText) {
           pages.push({ pageNumber: i, text: pageText });
         }
@@ -367,6 +402,10 @@ export function useAuraState(session) {
         if (pages.length === 0) continue;
 
         const chunks = chunkPages(pages);
+        if (chunks.length > 800) {
+          alert(`⚠️ ${file.name} is very large (${chunks.length} chunks). Only the first 800 chunks will be indexed to stay within upload limits.`);
+          chunks.length = 800;
+        }
         const processedChunks = await embedChunksInWorker(chunks);
 
         if (isGuest) {
@@ -500,7 +539,8 @@ export function useAuraState(session) {
           guestDocsRef.current,
           selectedDocuments,
           0.20,
-          5
+          8,
+          query
         );
         guestSources = matchedChunks.map(c => ({
           docName: c.docName,
