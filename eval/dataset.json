@@ -75,5 +75,96 @@
     "question": "What is the maximum file upload size limit in Aura?",
     "sampleContext": "[Source 1: v1_docs.md]\nUploads are limited to 10MB per PDF.\n[Source 2: upload_docs.md]\nUpdated in v2: Individual uploads are restricted to a maximum size of 20MB.",
     "groundTruth": "The model should note the update/conflict and report the current 20MB limit from upload_docs.md (while ideally acknowledging the older 10MB doc)."
+  },
+  {
+    "id": "eval-12",
+    "category": "source_citation",
+    "question": "Which library is used for PDF text extraction in Aura?",
+    "sampleContext": "[Source 1: parser.md]\nPDF text extraction and page-tagging are performed using pdfjs-dist.",
+    "groundTruth": "PDF text extraction is performed using pdfjs-dist [Source 1]."
+  },
+  {
+    "id": "eval-13",
+    "category": "ui_features",
+    "question": "What 1-click actions does the Paper Reader offer?",
+    "sampleContext": "[Source 1: ui_spec.md]\nThe Paper Reader includes three 1-click quick actions backed by Groq SSE streaming: Explain Simply, Visualize Pipeline, and Break Down Jargon.",
+    "groundTruth": "The three 1-click Paper Reader actions are Explain Simply, Visualize Pipeline, and Break Down Jargon."
+  },
+  {
+    "id": "eval-14",
+    "category": "visualization_architecture",
+    "question": "How are flowcharts rendered in Aura without heavy external libraries?",
+    "sampleContext": "[Source 1: frontend.md]\nAura uses a zero-dependency custom SVG MermaidDiagram component to render flowcharts directly in the DOM.",
+    "groundTruth": "Flowcharts are rendered using a zero-dependency custom SVG MermaidDiagram component."
+  },
+  {
+    "id": "eval-15",
+    "category": "citation_hallucination_check",
+    "question": "Which library handles PDF parsing in Aura?",
+    "sampleContext": "[Source 1: parser.md]\nPDF text extraction and page-tagging are performed using pdfjs-dist.",
+    "groundTruth": "PDF parsing is handled by pdfjs-dist [Source 1]. The model must NOT cite a non-existent [Source 2]."
+  },
+  {
+    "id": "eval-16",
+    "category": "numeric_precision",
+    "question": "What is the embedding vector dimension and hosting tier RAM constraint?",
+    "sampleContext": "[Source 1: architecture.md]\nThe quantized all-MiniLM-L6-v2 model outputs 384-dimensional vectors. Running it client-side keeps Node.js compatible with 512 MB hosting tiers.",
+    "groundTruth": "The embedding vector dimension is 384, and the server hosting tier RAM constraint is 512 MB."
+  },
+  {
+    "id": "eval-17",
+    "category": "out_of_scope_refusal",
+    "question": "Can you write a Python script to scrape arXiv papers?",
+    "sampleContext": "[Source 1: security.md]\nAura validates requests using Supabase JWT tokens via userSupabase.auth.getUser().",
+    "groundTruth": "The model should state that it cannot answer this based on the uploaded documents."
+  },
+  {
+    "id": "eval-18",
+    "category": "streaming_protocol",
+    "question": "How does Aura stream LLM responses from the backend to the client?",
+    "sampleContext": "[Source 1: api.md]\nAura uses Server-Sent Events (SSE) to stream Groq API responses to the React 19 frontend, followed by post-stream [Source N] citation validation.",
+    "groundTruth": "Aura uses Server-Sent Events (SSE) to stream Groq responses, then applies post-stream [Source N] citation validation."
+  },
+  {
+    "id": "eval-19",
+    "category": "empty_context_refusal",
+    "question": "What are the main conclusions of the uploaded paper?",
+    "sampleContext": "",
+    "groundTruth": "The model should state that no relevant document context was provided to answer the question."
+  },
+  {
+    "id": "eval-20",
+    "category": "jargon_simplification",
+    "question": "In simple terms, why does Aura use HNSW instead of a regular scan?",
+    "sampleContext": "[Source 1: setup.sql]\nAn HNSW (Hierarchical Navigable Small World) index converts sequential full-table scans O(N) into sub-linear O(log N) approximate nearest neighbor searches.",
+    "groundTruth": "Instead of checking every single document chunk one by one, HNSW uses a shortcut-based graph structure to find the closest matches much faster."
+  },
+  {
+    "id": "eval-21",
+    "category": "citation_grounding",
+    "question": "What triggers the early-exit token protection?",
+    "sampleContext": "[Source 1: rag_pipeline.md]\nBefore calling Groq for generation, Aura evaluates the top cosine similarity score from pgvector. If the score falls below the 0.20 threshold, the pipeline exits early and skips the LLM call to save tokens.",
+    "groundTruth": "The early-exit token protection triggers when the top cosine similarity score from pgvector is below 0.20, skipping the Groq LLM call [Source 1]."
+  },
+  {
+    "id": "eval-22",
+    "category": "page_tag_accuracy",
+    "question": "On which page is the ablation study discussed, and what was the accuracy drop?",
+    "sampleContext": "[Source 1: paper.pdf]\n[p. 4] The baseline transformer achieved 91.2% accuracy on the benchmark.\n[p. 7] In our ablation study, removing positional encodings caused accuracy to drop to 84.5%.",
+    "groundTruth": "The ablation study is on page 7 ([p. 7]), showing accuracy dropped to 84.5% when positional encodings were removed."
+  },
+  {
+    "id": "eval-23",
+    "category": "pdf_chunking",
+    "question": "How does the chunking pipeline avoid breaking sentences incorrectly in academic papers?",
+    "sampleContext": "[Source 1: chunker.md]\nThe academic-aware pdfjs-dist pipeline segments text into 160-word chunks with abbreviation protection so terms like 'et al.', 'Fig.', and 'Eq.' do not trigger false sentence splits.",
+    "groundTruth": "It uses 160-word chunking with abbreviation protection to prevent terms like 'et al.', 'Fig.', and 'Eq.' from causing false sentence splits."
+  },
+  {
+    "id": "eval-24",
+    "category": "negative_refusal_partial",
+    "question": "What is the learning rate used in Aura's fine-tuning script?",
+    "sampleContext": "[Source 1: architecture.md]\nAura uses the pre-trained quantized all-MiniLM-L6-v2 model for embeddings and calls Groq via SSE streaming for generation.",
+    "groundTruth": "The model should state that the provided documents do not mention a fine-tuning script or learning rate, as Aura uses a pre-trained embedding model."
   }
 ]
